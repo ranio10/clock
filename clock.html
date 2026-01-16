@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Battery Clock + Alarms</title>
+  <style>
+    :root{
+      --bg:#0b0f14;
+      --panel:#121a24;
+      --text:#e8eef7;
+      --muted:#92a2b8;
+      --danger:#ff4d4d;
+      --ok:#4dd4ff;
+      --line:rgba(255,255,255,.08);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans KR", Arial, sans-serif;
+      background: radial-gradient(1200px 600px at 30% 0%, #122033 0%, var(--bg) 55%);
+      color:var(--text);
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+    }
+    .app{
+      width:min(980px, 100%);
+      display:grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap:18px;
+    }
+    @media (max-width: 860px){
+      .app{grid-template-columns:1fr}
+    }
+
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.03));
+      border:1px solid var(--line);
+      border-radius:18px;
+      box-shadow: 0 12px 30px rgba(0,0,0,.35);
+      overflow:hidden;
+    }
+    .cardHeader{
+      padding:16px 18px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      border-bottom:1px solid var(--line);
+    }
+    .title{
+      font-weight:700;
+      letter-spacing:.2px;
+    }
+    .sub{
+      color:var(--muted);
+      font-size:12px;
+    }
+
+    /* Clock display */
+    .display{
+      position:relative;
+      height:260px;
+      padding:18px;
+      display:flex;
+      flex-direction:column;
+      gap:14px;
+    }
+    .batteryRow{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+    }
+    .batteryHint{
+      font-size:12px;
+      color:var(--muted);
+    }
+    .battery{
+      cursor:pointer; /* FR4: 클릭으로 충전 토글 */
+      user-select:none;
+      display:flex;
+      align-items:center;
+      gap:10px;
+      padding:10px 12px;
+      border-radius:14px;
+      border:1px solid var(--line);
+      background: rgba(0,0,0,.22);
+      transition:.15s transform;
+    }
+    .battery:active{transform: scale(.98)}
+    .batIcon{
+      width:46px; height:22px;
+      border:2px solid rgba(255,255,255,.75);
+      border-radius:6px;
+      position:relative;
+      overflow:hidden;
+    }
+    .batIcon::after{
+      content:"";
+      position:absolute;
+      right:-7px; top:6px;
+      width:6px; height:10px;
+      background: rgba(255,255,255,.75);
+      border-radius:2px;
+    }
+    .batFill{
+      position:absolute; inset:0;
+      width:100%;
+      background: linear-gradient(90deg, #39ff9a, #4dd4ff);
+      transform-origin:left center;
+      transform: scaleX(1);
+    }
+    .batText{
+      display:flex;
+      flex-direction:column;
+      line-height:1.1;
+    }
+    .batPct{font-weight:800}
+    .batMode{font-size:12px; color:var(--muted)}
+    .timeBox{
+      flex:1;
+      border-radius:16px;
+      border:1px solid var(--line);
+      background: rgba(0,0,0,.28);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      position:relative;
+      overflow:hidden;
+    }
+    .time{
+      font-size:64px;
+      font-weight:900;
+      letter-spacing:1px;
+    }
+    .date{
+      position:absolute;
+      bottom:12px; right:14px;
+      font-size:12px;
+      color:var(--muted);
+    }
+    .offOverlay{
+      position:absolute;
+      inset:0;
+      background:#000;
+      display:none; /* battery 0일 때 표시 */
+    }
+    .offMsg{
+      position:absolute;
+      inset:0;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      color: rgba(255,255,255,.8);
+      font-weight:700;
+      letter-spacing:.4px;
+    }
+
+    /* Alarm panel */
+    .panel{
+      padding:16px 18px 18px;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+    }
+    .row{
+      display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+    }
+    label{
+      font-size:12px; color:var(--muted);
+      display:flex; flex-direction:column; gap:6px;
+    }
+    input[type="number"]{
+      width:86px;
+      padding:10px 10px;
+      border-radius:12px;
+      border:1px solid var(--line);
+      background: rgba(0,0,0,.22);
+      color:var(--text);
+      outline:none;
+    }
+    input[type="number"]:focus{border-color: rgba(77,212,255,.6)}
+    .btn{
+      padding:10px 12px;
+      border-radius:12px;
+      border:1px solid var(--line);
+      background: rgba(77,212,255,.12);
+      color:var(--text);
+      cursor:pointer;
+      font-weight:700;
+    }
+    .btn:disabled{
+      cursor:not-allowed;
+      opacity:.55;
+    }
+    .btnDanger{
+      background: rgba(255,77,77,.12);
+    }
+
+    .list{
+      margin:0;
+      padding:0;
+      list-style:none;
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+    }
+    .item{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding:10px 12px;
+      border-radius:14px;
+      border:1px solid var(--line);
+      background: rgba(0,0,0,.22);
+    }
+    .itemLeft{
+      display:flex;
+      flex-direction:column;
+      gap:2px;
+    }
+    .alarmTime{font-weight:900; letter-spacing:.5px}
+    .alarmMeta{font-size:12px; color:var(--muted)}
+    .pill{
+      font-size:12px;
+      padding:6px 10px;
+      border-radius:999px;
+      border:1px solid var(--line);
+      color:var(--muted);
+    }
+    .pillOn{color:#bff7ff; border-color: rgba(77,212,255,.35)}
+    .pillOff{color:#ffbfbf; border-color: rgba(255,77,77,.35)}
+    .hint{
+      font-size:12px;
+      color:var(--muted);
+      line-height:1.5;
+    }
+
+    /* Alarm modal */
+    .modalBackdrop{
+      position:fixed;
+      inset:0;
+      background: rgba(0,0,0,.58);
+      display:none;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+      z-index:50;
+    }
+    .modal{
+      width:min(520px, 100%);
+      border-radius:18px;
+      border:1px solid var(--line);
+      background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.04));
+      box-shadow: 0 16px 50px rgba(0,0,0,.55);
+      overflow:hidden;
+    }
+    .modalBody{
+      padding:18px;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+    }
+    .modalTitle{
+      font-weight:900;
+      font-size:20px;
+    }
+    .modalTime{
+      font-size:44px;
+      font-weight:900;
+      letter-spacing:1px;
+    }
+    .modalBtns{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- LEFT: CLOCK -->
+    <section class="card">
+      <div class="cardHeader">
+        <div>
+          <div class="title">시계</div>
+          <div class="sub">배터리 1초당 1% 감소 (클릭하면 충전/방전 토글)</div>
+        </div>
+        <div class="sub" id="statusText">RUNNING</div>
+      </div>
+
+      <div class="display">
+        <div class="batteryRow">
+          <div class="batteryHint">FR1/FR2</div>
+          <div class="battery" id="batteryBtn" title="클릭: 충전/방전 토글 (FR4)">
+            <div class="batIcon" aria-hidden="true">
+              <div class="batFill" id="batFill"></div>
+            </div>
+            <div class="batText">
+              <div class="batPct"><span id="batPct">100</span>%</div>
+              <div class="batMode" id="batMode">방전 중</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="timeBox" id="timeBox">
+          <div class="time" id="timeText">--:--:--</div>
+          <div class="date" id="dateText"></div>
+          <div class="offOverlay" id="offOverlay"></div>
+          <div class="offMsg" id="offMsg">배터리 0% (화면 OFF)</div>
+        </div>
+
+        <div class="hint">
+          • 배터리 0%가 되면 시간 표시가 사라지고 화면이 검은색이 됩니다 (FR2)<br/>
+          • 알람은 최대 3개까지 추가 가능합니다 (FR3)
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: ALARMS -->
+    <section class="card">
+      <div class="cardHeader">
+        <div>
+          <div class="title">알람 설정</div>
+          <div class="sub">FR3 + (스누즈 5분 제공: FR4)</div>
+        </div>
+        <button class="btn btnDanger" id="clearAllBtn" type="button">전체 삭제</button>
+      </div>
+
+      <div class="panel">
+        <div class="row">
+          <label>시
+            <input type="number" id="hh" min="0" max="23" value="7" />
+          </label>
+          <label>분
+            <input type="number" id="mm" min="0" max="59" value="0" />
+          </label>
+          <label>초
+            <input type="number" id="ss" min="0" max="59" value="0" />
+          </label>
+
+          <button class="btn" id="addAlarmBtn" type="button">알람 추가</button>
+        </div>
+
+        <div class="row" style="justify-content:space-between">
+          <div class="hint" id="alarmHint">알람 0/3</div>
+          <div class="pill pillOn" id="powerPill">전원: ON</div>
+        </div>
+
+        <ul class="list" id="alarmList"></ul>
+      </div>
+    </section>
+  </div>
+
+  <!-- Alarm Modal -->
+  <div class="modalBackdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="cardHeader">
+        <div>
+          <div class="title" id="modalTitle">⏰ 알람!</div>
+          <div class="sub">스누즈 5분(추가기능 FR4)</div>
+        </div>
+        <div class="sub" id="modalSub">RINGING</div>
+      </div>
+      <div class="modalBody">
+        <div class="modalTime" id="modalTime">--:--:--</div>
+        <div class="hint" id="modalHint">알람 시간이 되었습니다.</div>
+        <div class="modalBtns">
+          <button class="btn" id="stopBtn" type="button">정지</button>
+          <button class="btn" id="snoozeBtn" type="button">스누즈 +5분</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== Utilities =====
+    const pad2 = (n) => String(n).padStart(2, "0");
+    const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
+    const nowParts = () => {
+      const d = new Date();
+      return { d, hh: d.getHours(), mm: d.getMinutes(), ss: d.getSeconds() };
+    };
+    const timeStr = (hh, mm, ss) => `${pad2(hh)}:${pad2(mm)}:${pad2(ss)}`;
+    const sameHMS = (a, b) => a.hh === b.hh && a.mm === b.mm && a.ss === b.ss;
+
+    // ===== State =====
+    let battery = 100;            // FR1
+    let charging = false;         // FR4: battery click toggle
+    let powerOn = true;           // battery > 0
+    let alarms = [];              // { id, hh, mm, ss, enabled, snoozeUntilMs? }
+    let ringingAlarmId = null;
+    let audioCtx = null;
+    let osc = null;
+    let gain = null;
+
+    // ===== DOM =====
+    const batPctEl = document.getElementById("batPct");
+    const batFillEl = document.getElementById("batFill");
+    const batModeEl = document.getElementById("batMode");
+    const batteryBtn = document.getElementById("batteryBtn");
+
+    const timeText = document.getElementById("timeText");
+    const dateText = document.getElementById("dateText");
+    const offOverlay = document.getElementById("offOverlay");
+    const offMsg = document.getElementById("offMsg");
+    const statusText = document.getElementById("statusText");
+
+    const hhIn = document.getElementById("hh");
+    const mmIn = document.getElementById("mm");
+    const ssIn = document.getElementById("ss");
+    const addAlarmBtn = document.getElementById("addAlarmBtn");
+    const clearAllBtn = document.getElementById("clearAllBtn");
+
+    const alarmList = document.getElementById("alarmList");
+    const alarmHint = document.getElementById("alarmHint");
+    const powerPill = document.getElementById("powerPill");
+
+    const modalBackdrop = document.getElementById("modalBackdrop");
+    const modalTime = document.getElementById("modalTime");
+    const modalHint = document.getElementById("modalHint");
+    const stopBtn = document.getElementById("stopBtn");
+    const snoozeBtn = document.getElementById("snoozeBtn");
+
+    // ===== Storage =====
+    const STORAGE_KEY = "battery_clock_alarms_v1";
+    function saveAlarms(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(alarms));
+    }
+    function loadAlarms(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if(!raw) return;
+        const parsed = JSON.parse(raw);
+        if(Array.isArray(parsed)){
+          alarms = parsed.map(a => ({
+            id: a.id ?? crypto.randomUUID(),
+            hh: clamp(Number(a.hh ?? 0), 0, 23),
+            mm: clamp(Number(a.mm ?? 0), 0, 59),
+            ss: clamp(Number(a.ss ?? 0), 0, 59),
+            enabled: Boolean(a.enabled ?? true),
+            snoozeUntilMs: (typeof a.snoozeUntilMs === "number") ? a.snoozeUntilMs : null
+          })).slice(0, 3);
+        }
+      }catch{ /* ignore */ }
+    }
+
+    // ===== Battery UI =====
+    function renderBattery(){
+      batPctEl.textContent = battery;
+      batFillEl.style.transform = `scaleX(${battery/100})`;
+
+      // Fill "danger" feel when low (no custom colors requested? this is CSS only; ok)
+      // Mode text
+      batModeEl.textContent = charging ? "충전 중" : "방전 중";
+
+      // Power state (FR2)
+      powerOn = battery > 0;
+      if(!powerOn){
+        offOverlay.style.display = "block";
+        offMsg.style.display = "flex";
+        timeText.style.visibility = "hidden";
+        statusText.textContent = "POWER OFF";
+        powerPill.textContent = "전원: OFF";
+        powerPill.classList.remove("pillOn");
+        powerPill.classList.add("pillOff");
+        addAlarmBtn.disabled = true;
+      }else{
+        offOverlay.style.display = "none";
+        offMsg.style.display = "none";
+        timeText.style.visibility = "visible";
+        statusText.textContent = charging ? "CHARGING" : "RUNNING";
+        powerPill.textContent = "전원: ON";
+        powerPill.classList.add("pillOn");
+        powerPill.classList.remove("pillOff");
+        addAlarmBtn.disabled = alarms.length >= 3;
+      }
+    }
+
+    // ===== Clock UI =====
+    function renderClock(){
+      if(!powerOn) return; // FR2
+      const { d, hh, mm, ss } = nowParts();
+      timeText.textContent = timeStr(hh, mm, ss);
+      const days = ["일","월","화","수","목","금","토"];
+      dateText.textContent = `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())} (${days[d.getDay()]})`;
+    }
+
+    // ===== Alarm UI =====
+    function renderAlarms(){
+      alarmHint.textContent = `알람 ${alarms.length}/3`;
+      alarmList.innerHTML = "";
+
+      alarms.forEach((a, idx) => {
+        const li = document.createElement("li");
+        li.className = "item";
+
+        const left = document.createElement("div");
+        left.className = "itemLeft";
+
+        const t = document.createElement("div");
+        t.className = "alarmTime";
+        t.textContent = `${timeStr(a.hh, a.mm, a.ss)}`;
+
+        const meta = document.createElement("div");
+        meta.className = "alarmMeta";
+        const snoozeTxt = (a.snoozeUntilMs && a.snoozeUntilMs > Date.now())
+          ? `스누즈: ${new Date(a.snoozeUntilMs).toLocaleTimeString()} 까지`
+          : `#${idx+1}`;
+        meta.textContent = `${a.enabled ? "활성" : "비활성"} · ${snoozeTxt}`;
+
+        left.appendChild(t);
+        left.appendChild(meta);
+
+        const right = document.createElement("div");
+        right.style.display = "flex";
+        right.style.gap = "8px";
+        right.style.alignItems = "center";
+
+        const toggleBtn = document.createElement("button");
+        toggleBtn.className = "btn";
+        toggleBtn.type = "button";
+        toggleBtn.textContent = a.enabled ? "끄기" : "켜기";
+        toggleBtn.disabled = !powerOn;
+        toggleBtn.addEventListener("click", () => {
+          a.enabled = !a.enabled;
+          a.snoozeUntilMs = null;
+          saveAlarms();
+          renderAlarms();
+        });
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "btn btnDanger";
+        delBtn.type = "button";
+        delBtn.textContent = "삭제";
+        delBtn.disabled = !powerOn;
+        delBtn.addEventListener("click", () => {
+          alarms = alarms.filter(x => x.id !== a.id);
+          saveAlarms();
+          renderAlarms();
+          renderBattery();
+        });
+
+        right.appendChild(toggleBtn);
+        right.appendChild(delBtn);
+
+        li.appendChild(left);
+        li.appendChild(right);
+        alarmList.appendChild(li);
+      });
+
+      addAlarmBtn.disabled = !powerOn || alarms.length >= 3;
+      clearAllBtn.disabled = !powerOn || alarms.length === 0;
+    }
+
+    // ===== Alarm Logic =====
+    function getDueAlarmId(){
+      if(!powerOn) return null; // 전원 OFF면 울리지 않게(현실적인 동작)
+      const { hh, mm, ss } = nowParts();
+
+      for(const a of alarms){
+        if(!a.enabled) continue;
+
+        // Snooze가 설정되어 있고 아직 시간이 안 됐으면 skip
+        if(a.snoozeUntilMs && a.snoozeUntilMs > Date.now()) continue;
+
+        if(sameHMS({hh,mm,ss}, a)) return a.id;
+      }
+      return null;
+    }
+
+    // WebAudio 간단 비프음
+    function startBeep(){
+      try{
+        if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        osc = audioCtx.createOscillator();
+        gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = 880;
+        gain.gain.value = 0.06;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+
+        // 살짝 떨리는 느낌
+        let up = true;
+        const wobble = setInterval(() => {
+          if(!osc) { clearInterval(wobble); return; }
+          osc.frequency.value = up ? 880 : 740;
+          up = !up;
+        }, 220);
+      }catch{
+        // 오디오 실패해도 UI는 동작
+      }
+    }
+    function stopBeep(){
+      try{
+        if(osc){
+          osc.stop();
+          osc.disconnect();
+          osc = null;
+        }
+        if(gain){
+          gain.disconnect();
+          gain = null;
+        }
+      }catch{ /* ignore */ }
+    }
+
+    function openAlarmModal(alarm){
+      ringingAlarmId = alarm.id;
+      modalTime.textContent = timeStr(alarm.hh, alarm.mm, alarm.ss);
+      modalHint.textContent = "알람 시간이 되었습니다.";
+      modalBackdrop.style.display = "flex";
+      startBeep();
+    }
+    function closeAlarmModal(){
+      modalBackdrop.style.display = "none";
+      ringingAlarmId = null;
+      stopBeep();
+    }
+
+    // ===== Events =====
+    batteryBtn.addEventListener("click", () => {
+      if(battery <= 0){
+        // 배터리 0이면 클릭으로 충전 시작 가능(추가기능)
+        charging = true;
+      }else{
+        charging = !charging;
+      }
+      renderBattery();
+    });
+
+    addAlarmBtn.addEventListener("click", () => {
+      if(!powerOn) return;
+      if(alarms.length >= 3) return;
+
+      const hh = clamp(parseInt(hhIn.value, 10) || 0, 0, 23);
+      const mm = clamp(parseInt(mmIn.value, 10) || 0, 0, 59);
+      const ss = clamp(parseInt(ssIn.value, 10) || 0, 0, 59);
+
+      // 중복 시간 방지(선택): 같은 시간이 이미 있으면 막기
+      const dup = alarms.some(a => a.hh===hh && a.mm===mm && a.ss===ss);
+      if(dup){
+        alert("같은 시간이 이미 알람 목록에 있어요.");
+        return;
+      }
+
+      alarms.push({
+        id: crypto.randomUUID(),
+        hh, mm, ss,
+        enabled: true,
+        snoozeUntilMs: null
+      });
+      saveAlarms();
+      renderAlarms();
+      renderBattery();
+    });
+
+    clearAllBtn.addEventListener("click", () => {
+      if(!powerOn) return;
+      alarms = [];
+      saveAlarms();
+      renderAlarms();
+      renderBattery();
+    });
+
+    stopBtn.addEventListener("click", () => {
+      // 울리는 알람은 자동으로 1회 꺼짐(비활성) 처리
+      const a = alarms.find(x => x.id === ringingAlarmId);
+      if(a){
+        a.enabled = false;
+        a.snoozeUntilMs = null;
+        saveAlarms();
+      }
+      closeAlarmModal();
+      renderAlarms();
+    });
+
+    snoozeBtn.addEventListener("click", () => {
+      // FR4: 스누즈 +5분
+      const a = alarms.find(x => x.id === ringingAlarmId);
+      if(a){
+        a.snoozeUntilMs = Date.now() + 5 * 60 * 1000;
+        saveAlarms();
+      }
+      closeAlarmModal();
+      renderAlarms();
+    });
+
+    // 모달 바깥 클릭시 닫기(정지로 처리)
+    modalBackdrop.addEventListener("click", (e) => {
+      if(e.target === modalBackdrop){
+        stopBtn.click();
+      }
+    });
+
+    // ===== Main Tick (1s) =====
+    function tick(){
+      // FR1: 배터리 변화 (1초에 1%)
+      if(charging){
+        if(battery < 100) battery += 1;
+      }else{
+        if(battery > 0) battery -= 1;
+      }
+      battery = clamp(battery, 0, 100);
+
+      // FR2: 전원 OFF 처리
+      renderBattery();
+
+      // 시계 렌더
+      renderClock();
+
+      // 알람 체크
+      if(powerOn && ringingAlarmId === null){
+        const dueId = getDueAlarmId();
+        if(dueId){
+          const alarm = alarms.find(a => a.id === dueId);
+          if(alarm) openAlarmModal(alarm);
+        }
+      }
+
+      // 전원 OFF 중에 울리고 있던 알람이 있으면 강제 종료
+      if(!powerOn && ringingAlarmId !== null){
+        closeAlarmModal();
+      }
+    }
+
+    // ===== Init =====
+    loadAlarms();
+    renderBattery();
+    renderAlarms();
+    renderClock();
+    setInterval(tick, 1000);
+  </script>
+</body>
+</html>
